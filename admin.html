@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>活动配置后台</title>
+    <script src="https://jsdelivr.net"></script>
+    <style>
+        body { background-color: #0f0f0f; }
+        .gold-btn { background: linear-gradient(135deg, #BF953F 0%, #FCF6BA 50%, #AA771C 100%); }
+    </style>
+</head>
+<body class="text-gray-300 p-4 md:p-8">
+
+    <!-- 登录界面锁 -->
+    <div id="login-box" class="fixed inset-0 bg-[#0d0d0d] z-50 flex items-center justify-center p-4">
+        <div class="bg-[#161616] border border-gray-800 p-6 rounded-2xl w-full max-w-sm space-y-4 shadow-2xl">
+            <h2 class="text-xl font-bold text-[#FCF6BA] text-center tracking-widest">高级管理认证</h2>
+            <input type="password" id="admin-password-input" placeholder="请输入管理密码" class="w-full bg-[#222] text-white p-3 rounded-xl border border-gray-700 text-center font-mono outline-none">
+            <button onclick="checkAdminPassword()" class="w-full gold-btn text-black font-bold py-2.5 rounded-xl text-sm cursor-pointer">登录系统</button>
+        </div>
+    </div>
+
+    <!-- 主管理面板 -->
+    <div id="admin-panel" class="max-w-6xl mx-auto hidden space-y-6">
+        <div class="flex justify-between items-center border-b border-gray-800 pb-4">
+            <h1 class="text-xl font-bold text-[#FCF6BA]">全网联活动配置后台</h1>
+            <button onclick="saveConfig()" id="btn-save" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-6 py-2 rounded-lg text-sm shadow-md transition-colors cursor-pointer">保存并发布到前台</button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+            <!-- 左列：修改前台界面 -->
+            <div class="space-y-4 bg-[#161616] p-6 rounded-xl border border-gray-800">
+                <h3 class="text-sm font-semibold text-[#FCF6BA] border-b border-gray-800 pb-2">✦ 界面视觉与文案修改</h3>
+                <div><label class="text-xs text-gray-400">活动大标题</label><input type="text" id="input-title" class="w-full bg-[#222] border border-gray-700 rounded-lg p-2 text-sm text-white mt-1 outline-none"></div>
+                <div><label class="text-xs text-gray-400">活动标语 (Slogan)</label><input type="text" id="input-slogan" class="w-full bg-[#222] border border-gray-700 rounded-lg p-2 text-sm text-white mt-1 outline-none"></div>
+                <div><label class="text-xs text-gray-400">顶部海报大图 URL</label><input type="text" id="input-banner-url" class="w-full bg-[#222] border border-gray-700 rounded-lg p-2 text-sm text-white mt-1 outline-none"></div>
+                <div><label class="text-xs text-gray-400">活动细则说明</label><textarea id="input-rules" rows="3" class="w-full bg-[#222] border border-gray-700 rounded-lg p-2 text-xs text-white mt-1 outline-none"></textarea></div>
+                
+                <h3 class="text-sm font-semibold text-[#FCF6BA] border-b border-gray-800 pt-2 pb-2">✦ 奖品内容配置</h3>
+                <div><label class="text-xs text-gray-400">奖品核心名称</label><input type="text" id="input-prize-name" class="w-full bg-[#222] border border-gray-700 rounded-lg p-2 text-sm text-white mt-1 outline-none"></div>
+                <div><label class="text-xs text-gray-400">奖品主图 URL</label><input type="text" id="input-prize-url" class="w-full bg-[#222] border border-gray-700 rounded-lg p-2 text-sm text-white mt-1 outline-none"></div>
+                <div><label class="text-xs text-gray-400">奖品详细描述</label><input type="text" id="input-prize-desc" class="w-full bg-[#222] border border-gray-700 rounded-lg p-2 text-sm text-white mt-1 outline-none"></div>
+            </div>
+
+            <!-- 右列：码库管理 -->
+            <div class="flex flex-col h-[580px] bg-[#111] p-6 rounded-xl border border-gray-800">
+                <h3 class="text-sm font-semibold text-[#FCF6BA] border-b border-gray-800 pb-2">✦ 唯一云端抽奖码库</h3>
+                <div class="my-4 space-y-2">
+                    <textarea id="input-batch-codes" rows="3" placeholder="批量添加，一行一个。例如：&#10;GOLD888&#10;VIP666" class="w-full bg-[#222] border border-gray-700 rounded-lg p-2 text-xs text-white outline-none"></textarea>
+                    <button onclick="importCodes()" id="btn-import" class="w-full bg-amber-700 hover:bg-amber-600 text-white font-bold py-2 rounded-lg text-xs cursor-pointer transition-colors">确认导入这些抽奖码</button>
+                </div>
+                <div class="flex-1 overflow-y-auto space-y-1 pr-1" id="admin-code-list"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const CLOUDFLARE_CONFIG = {
+            ACCOUNT_ID: '483015efde9c585c5b4e3bd9fe302602',
+            KV_NAMESPACE_ID: '4e7b41eef55447a1924559cfa79758bc',
+            API_TOKEN: 'g7Y5vTWhXOfXfTIn4Mbyxid99pW7fscO0ZJAnA_d'
+        };
+
+        const initialStructure = {
+            config: { title: '奢华之夜 幸运盛宴', slogan: '品味不凡 触手可及的至臻礼遇', banner_url: '', rules: '1. 凭专属抽奖码参与活动。\n2. 每个抽奖码仅限使用一次。', prize_name: '限量版 奢华腕表', prize_desc: '尊贵设计，彰显不凡品味。', prize_url: 'https://unsplash.com' },
+            codes: { "GOLD888": { isUsed: false, time: null } }
+        };
+
+        let dbData = initialStructure;
+
+        function checkAdminPassword() {
+            // 你专属的管理员后台密码，等下在浏览器里输入它登录
+            if(document.getElementById('admin-password-input').value === 'admin888') {
+                document.getElementById('login-box').classList.add('hidden');
+                document.getElementById('admin-panel').classList.remove('hidden');
+                fetchFromKV();
+            } else { alert('密码错误！'); }
+        }
+
+        async function fetchFromKV() {
+            const url = `https://cloudflare.com{CLOUDFLARE_CONFIG.ACCOUNT_ID}/storage/kv/namespaces/${CLOUDFLARE_CONFIG.KV_NAMESPACE_ID}/values/shared_lottery_data`;
+            try {
+                const res = await fetch(url, { headers: { "Authorization": `Bearer ${CLOUDFLARE_CONFIG.API_TOKEN}` } });
+                if (res.status === 200) { dbData = await res.json(); }
+                else { await saveToKV(initialStructure); }
+            } catch (e) {}
+            loadAdminBox();
+        }
+
+        async function saveToKV(data) {
+            const url = `https://cloudflare.com{CLOUDFLARE_CONFIG.ACCOUNT_ID}/storage/kv/namespaces/${CLOUDFLARE_CONFIG.KV_NAMESPACE_ID}/values/shared_lottery_data`;
+            await fetch(url, { method: "PUT", headers: { "Authorization": `Bearer ${CLOUDFLARE_CONFIG.API_TOKEN}`, "Content-Type": "application/json" }, body: JSON.stringify(data) });
+        }
+
+        function loadAdminBox() {
+            document.getElementById('input-title').value = dbData.config.title;
+            document.getElementById('input-slogan').value = dbData.config.slogan;
+            document.getElementById('input-banner-url').value = dbData.config.banner_url || '';
+            document.getElementById('input-rules').value = dbData.config.rules;
+            document.getElementById('input-prize-name').value = dbData.config.prize_name;
+            document.getElementById('input-prize-url').value = dbData.config.prize_url;
+            document.getElementById('input-prize-desc').value = dbData.config.prize_desc;
+            renderAdminCodeList();
+        }
+
+        function renderAdminCodeList() {
+            const listEl = document.getElementById('admin-code-list'); listEl.innerHTML = '';
+            for(let code in dbData.codes) {
+                const item = dbData.codes[code];
+                const div = document.createElement('div');
+                div.className = "flex justify-between items-center text-xs bg-[#222] p-2.5 rounded-lg border border-gray-800";
+                div.innerHTML = `<span>${code}</span>${item.isUsed?`<span class='text-rose-400 bg-rose-950/30 px-2 py-0.5 rounded'>已用(${item.time})</span>` : `<span class='text-emerald-400 bg-emerald-950/30 px-2 py-0.5 rounded'>未用</span>`}`;
+                listEl.appendChild(div);
+            }
+        }
+
+        async function importCodes() {
+            const textarea = document.getElementById('input-batch-codes');
+            const lines = textarea.value.split('\n');
+            lines.forEach(line => {
+                const code = line.trim();
+                if(code && !(code in dbData.codes)) { dbData.codes[code] = { isUsed: false, time: null }; }
+            });
+            document.getElementById('btn-import').innerText = "写入云端...";
+            await saveToKV(dbData);
+            document.getElementById('btn-import').innerText = "确认导入这些抽奖码";
+            textarea.value = ''; renderAdminCodeList(); alert('抽奖码成功同步导入云端库！');
+        }
+
+        async function saveConfig() {
+            dbData.config.title = document.getElementById('input-title').value;
+            dbData.config.slogan = document.getElementById('input-slogan').value;
+            dbData.config.banner_url = document.getElementById('input-banner-url').value;
+            dbData.config.rules = document.getElementById('input-rules').value;
+            dbData.config.prize_name = document.getElementById('input-prize-name').value;
+            dbData.config.prize_url = document.getElementById('input-prize-url').value;
+            dbData.config.prize_desc = document.getElementById('input-prize-desc').value;
+            document.getElementById('btn-save').innerText = "发布中...";
+            await saveToKV(dbData);
+            document.getElementById('btn-save').innerText = "保存并发布到前台";
+            alert('修改成功！前台页面数据已全网同步更新。');
+        }
+    </script>
+</body>
+</html>
